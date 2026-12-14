@@ -371,15 +371,31 @@
 
       <div class="section">
         <span class="section-label">Schermo e Audio</span>
-        <div class="toggles-grid">
-          <label class="toggle-item">
+        <div class="toggles-grid" style="margin-bottom: 0.5rem;">
+          <label class="toggle-item" style="grid-column: 1 / -1;">
             <span>Mantieni schermo acceso</span>
             <input type="checkbox" id="keep-awake-toggle" checked />
           </label>
-          <label class="toggle-item">
-            <span>Effetti sonori</span>
-            <input type="checkbox" id="sound-toggle" checked />
-          </label>
+        </div>
+        <div class="toggles-grid">
+          <label class="toggle-item"><span>Effetti standard</span><input type="checkbox" id="sound-toggle" checked /></label>
+          <label class="toggle-item"><span>Suoni animali</span><input type="checkbox" id="ambient-mp3-toggle" checked /></label>
+        </div>
+
+        <div class="slider-box">
+          <div class="slider-header">
+            <label for="std-vol-slider">Volume effetti standard</label>
+            <span class="slider-val" id="std-vol-label">100%</span>
+          </div>
+          <input type="range" id="std-vol-slider" min="0" max="1" step="0.01" value="1" />
+        </div>
+
+        <div class="slider-box">
+          <div class="slider-header">
+            <label for="animal-vol-slider">Volume suoni animali (MP3)</label>
+            <span class="slider-val" id="animal-vol-label">100%</span>
+          </div>
+          <input type="range" id="animal-vol-slider" min="0" max="1" step="0.01" value="1" />
         </div>
       </div>
 
@@ -426,6 +442,11 @@
     const catchCountEl = document.getElementById('catch-count');
     const keepAwakeToggle = document.getElementById('keep-awake-toggle');
     const soundToggle = document.getElementById('sound-toggle');
+    const ambientMp3Toggle = document.getElementById('ambient-mp3-toggle');
+    const stdVolSlider = document.getElementById('std-vol-slider');
+    const animalVolSlider = document.getElementById('animal-vol-slider');
+    const stdVolLabel = document.getElementById('std-vol-label');
+    const animalVolLabel = document.getElementById('animal-vol-label');
 
     let width = window.innerWidth;
     let height = window.innerHeight;
@@ -518,22 +539,141 @@
       }
     });
 
-    // Sistema Audio procedurale con Web Audio API
+    // Conversione lineare [0..1] -> guadagno logaritmico con attenuazione dolce verso lo zero
+    function sliderToLogGain(pos) {
+      if (pos <= 0.001) return 0;
+      const minDb = -48;
+      const db = minDb * (1 - pos);
+      return Math.pow(10, db / 20);
+    }
+
+    // Sistema Audio: Web Audio API + Suoni animali MP3 normalizzati
     let audioCtx = null;
+    let stdGainNode = null;
+    let animalGainNode = null;
+
     let soundEnabled = true;
+    let ambientMp3Enabled = true;
+    let stdVolumePos = 1.0;
+    let animalVolumePos = 1.0;
+
+    // Livello target RMS per i suoni animali MP3: inferiore al picco/energia dell'esplosione (0.055)
+    const TARGET_AMBIENT_RMS = 0.022;
+
+    const AMBIENT_TRACKS = [
+      { key: 'bird_chirp', url: './sounds/bird_chirp.mp3', weight: 0.30, buffer: null, normGain: 0.25 },
+      { key: 'butterfly_wings', url: './sounds/butterfly_wings.mp3', weight: 0.30, buffer: null, normGain: 0.25 },
+      { key: 'mouse_squeak', url: './sounds/mouse_squeak.mp3', weight: 0.30, buffer: null, normGain: 0.25 },
+      { key: 'cat_meow', url: './sounds/cat_meow.mp3', weight: 0.10, buffer: null, normGain: 0.25 }
+    ];
+
+    let mp3Loaded = false;
+    let nextMp3Delay = 5 + Math.random() * 5;
+
+    function applyVolumeBusGains() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      if (stdGainNode) {
+        const targetStd = soundEnabled ? sliderToLogGain(stdVolumePos) : 0;
+        stdGainNode.gain.setTargetAtTime(targetStd, now, 0.015);
+      }
+      if (animalGainNode) {
+        const targetAnimal = (soundEnabled && ambientMp3Enabled) ? sliderToLogGain(animalVolumePos) : 0;
+        animalGainNode.gain.setTargetAtTime(targetAnimal, now, 0.015);
+      }
+    }
+
+    function computeAudioBufferRms(audioBuffer) {
+      const numChannels = audioBuffer.numberOfChannels;
+      const length = audioBuffer.length;
+      if (length === 0) return 0.1;
+      let sumSquares = 0;
+      let activeSamples = 0;
+
+      for (let ch = 0; ch < numChannels; ch++) {
+        const data = audioBuffer.getChannelData(ch);
+        for (let i = 0; i < length; i++) {
+          const s = data[i];
+          if (Math.abs(s) > 0.003) {
+            sumSquares += s * s;
+            activeSamples++;
+          }
+        }
+      }
+
+      if (activeSamples === 0) return 0.1;
+      return Math.sqrt(sumSquares / activeSamples);
+    }
+
+    async function loadAndNormalizeMp3Tracks() {
+      if (!audioCtx || mp3Loaded) return;
+      mp3Loaded = true;
+
+      await Promise.all(
+        AMBIENT_TRACKS.map(async (track) => {
+          try {
+            const response = await fetch(track.url);
+            if (!response.ok) return;
+            const arrayBuffer = await response.arrayBuffer();
+            const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+            const rms = computeAudioBufferRms(audioBuffer);
+            const computedGain = TARGET_AMBIENT_RMS / Math.max(rms, 0.005);
+            track.buffer = audioBuffer;
+            track.normGain = Math.min(Math.max(computedGain, 0.02), 1.5);
+          } catch (_) {}
+        })
+      );
+    }
+
+    function pickWeightedTrack() {
+      const available = AMBIENT_TRACKS.filter((t) => t.buffer !== null);
+      if (available.length === 0) return null;
+
+      const totalWeight = available.reduce((acc, t) => acc + t.weight, 0);
+      let r = Math.random() * totalWeight;
+      for (const track of available) {
+        if (r < track.weight) return track;
+        r -= track.weight;
+      }
+      return available[available.length - 1];
+    }
+
+    function playRandomAmbientMp3() {
+      if (!soundEnabled || !ambientMp3Enabled || !audioCtx || !animalGainNode) return;
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      const track = pickWeightedTrack();
+      if (!track || !track.buffer) return;
+
+      const source = audioCtx.createBufferSource();
+      const trackNormGain = audioCtx.createGain();
+      source.buffer = track.buffer;
+      trackNormGain.gain.setValueAtTime(track.normGain, audioCtx.currentTime);
+
+      source.connect(trackNormGain);
+      trackNormGain.connect(animalGainNode);
+      source.start(0);
+    }
 
     function initAudio() {
       if (!audioCtx) {
         const AudioContext = window.AudioContext || window.webkitAudioContext;
         audioCtx = new AudioContext();
+        stdGainNode = audioCtx.createGain();
+        animalGainNode = audioCtx.createGain();
+        stdGainNode.connect(audioCtx.destination);
+        animalGainNode.connect(audioCtx.destination);
+        applyVolumeBusGains();
       }
       if (audioCtx.state === 'suspended') {
         audioCtx.resume();
       }
+      loadAndNormalizeMp3Tracks();
     }
 
     function playAmbientCall(type) {
-      if (!soundEnabled || !audioCtx) return;
+      if (!soundEnabled || !audioCtx || !stdGainNode) return;
       const now = audioCtx.currentTime;
 
       if (type === 'mouse') {
@@ -551,7 +691,7 @@
           gain.gain.linearRampToValueAtTime(0.042, t + 0.012);
           gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
           osc.connect(gain);
-          gain.connect(audioCtx.destination);
+          gain.connect(stdGainNode);
           osc.start(t);
           osc.stop(t + 0.085);
         });
@@ -577,7 +717,7 @@
         gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
 
         osc.connect(gain);
-        gain.connect(audioCtx.destination);
+        gain.connect(stdGainNode);
         lfo.start(now);
         osc.start(now);
         lfo.stop(now + 0.25);
@@ -604,7 +744,7 @@
 
           osc.connect(filter);
           filter.connect(gain);
-          gain.connect(audioCtx.destination);
+          gain.connect(stdGainNode);
           osc.start(t);
           osc.stop(t + 0.065);
         });
@@ -638,7 +778,7 @@
 
         osc.connect(filter);
         filter.connect(gain);
-        gain.connect(audioCtx.destination);
+        gain.connect(stdGainNode);
 
         tremolo.start(now);
         osc.start(now);
@@ -658,14 +798,14 @@
         gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
 
         osc.connect(gain);
-        gain.connect(audioCtx.destination);
+        gain.connect(stdGainNode);
         osc.start(now);
         osc.stop(now + 0.21);
       }
     }
 
     function playCatchChime() {
-      if (!soundEnabled || !audioCtx) return;
+      if (!soundEnabled || !audioCtx || !stdGainNode) return;
       const notes = [1046.5, 1318.5, 1568.0, 2093.0];
       const now = audioCtx.currentTime;
       notes.forEach((freq, i) => {
@@ -678,7 +818,7 @@
         gain.gain.linearRampToValueAtTime(0.055, t + 0.015);
         gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
         osc.connect(gain);
-        gain.connect(audioCtx.destination);
+        gain.connect(stdGainNode);
         osc.start(t);
         osc.stop(t + 0.28);
       });
@@ -1010,6 +1150,26 @@
 
     soundToggle.addEventListener('change', () => {
       soundEnabled = soundToggle.checked;
+      applyVolumeBusGains();
+    });
+
+    ambientMp3Toggle.addEventListener('change', () => {
+      ambientMp3Enabled = ambientMp3Toggle.checked;
+      applyVolumeBusGains();
+    });
+
+    stdVolSlider.addEventListener('input', () => {
+      stdVolumePos = Number(stdVolSlider.value);
+      const pct = Math.round(stdVolumePos * 100);
+      stdVolLabel.textContent = pct + '%';
+      applyVolumeBusGains();
+    });
+
+    animalVolSlider.addEventListener('input', () => {
+      animalVolumePos = Number(animalVolSlider.value);
+      const pct = Math.round(animalVolumePos * 100);
+      animalVolLabel.textContent = pct + '%';
+      applyVolumeBusGains();
     });
 
     document.getElementById('fullscreen-btn').addEventListener('click', () => {
@@ -1034,6 +1194,7 @@
       requestWakeLock();
       startOverlay.classList.add('hidden');
       gameRunning = true;
+      nextMp3Delay = 5 + Math.random() * 5;
       if (preys.length === 0) spawnPrey();
     });
 
@@ -1056,6 +1217,14 @@
       }
 
       if (gameRunning && !settingsModal.classList.contains('open')) {
+        if (soundEnabled && ambientMp3Enabled) {
+          nextMp3Delay -= dt;
+          if (nextMp3Delay <= 0) {
+            playRandomAmbientMp3();
+            nextMp3Delay = 5 + Math.random() * 5;
+          }
+        }
+
         if (preys.length < maxPreys) {
           spawnCooldown -= dt;
           if (spawnCooldown <= 0) {
