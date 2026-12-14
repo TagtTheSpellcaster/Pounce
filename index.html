@@ -675,43 +675,132 @@
     function playAmbientCall(type) {
       if (!soundEnabled || !audioCtx || !stdGainNode) return;
       const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
 
       if (type === 'mouse') {
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(2200, now);
-        osc.frequency.exponentialRampToValueAtTime(3400, now + 0.05);
-        osc.frequency.exponentialRampToValueAtTime(1900, now + 0.11);
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(0.045, now + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
-        osc.connect(gain);
-        gain.connect(stdGainNode);
-        osc.start(now);
-        osc.stop(now + 0.13);
+        // Doppio squittio acuto e breve da topino
+        [0, 0.09].forEach((offset, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          const t = now + offset;
+          const baseF = idx === 0 ? 2350 : 2650;
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(baseF, t);
+          osc.frequency.exponentialRampToValueAtTime(baseF * 1.45, t + 0.035);
+          osc.frequency.exponentialRampToValueAtTime(baseF * 0.85, t + 0.075);
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.linearRampToValueAtTime(0.042, t + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+          osc.connect(gain);
+          gain.connect(stdGainNode);
+          osc.start(t);
+          osc.stop(t + 0.085);
+        });
       } else if (type === 'wisp') {
+        // Bagliore fatato cristallino con leggero vibrato armonico
+        const osc = audioCtx.createOscillator();
+        const lfo = audioCtx.createOscillator();
+        const lfoGain = audioCtx.createGain();
+        const gain = audioCtx.createGain();
+
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(1480, now);
-        osc.frequency.exponentialRampToValueAtTime(1760, now + 0.18);
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(0.03, now + 0.04);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+        osc.frequency.setValueAtTime(1560, now);
+        osc.frequency.exponentialRampToValueAtTime(1920, now + 0.22);
+
+        lfo.type = 'sine';
+        lfo.frequency.setValueAtTime(9, now);
+        lfoGain.gain.setValueAtTime(38, now);
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.032, now + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+
+        osc.connect(gain);
+        gain.connect(stdGainNode);
+        lfo.start(now);
+        osc.start(now);
+        lfo.stop(now + 0.25);
+        osc.stop(now + 0.25);
+      } else if (type === 'butterfly') {
+        // Sfarfallio morbido con due brevi colpi d'ala filtrati
+        [0, 0.07].forEach((offset, idx) => {
+          const osc = audioCtx.createOscillator();
+          const filter = audioCtx.createBiquadFilter();
+          const gain = audioCtx.createGain();
+          const t = now + offset;
+
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(idx === 0 ? 1120 : 1260, t);
+          osc.frequency.exponentialRampToValueAtTime(idx === 0 ? 1420 : 1040, t + 0.055);
+
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(1450, t);
+          filter.Q.setValueAtTime(2.2, t);
+
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.linearRampToValueAtTime(0.034, t + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(stdGainNode);
+          osc.start(t);
+          osc.stop(t + 0.065);
+        });
+      } else if (type === 'dragonfly') {
+        // Ronzio sottile e rapido con tremolo ad alta frequenza da libellula
+        const osc = audioCtx.createOscillator();
+        const tremolo = audioCtx.createOscillator();
+        const tremoloGain = audioCtx.createGain();
+        const gain = audioCtx.createGain();
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(1950, now);
+        osc.frequency.linearRampToValueAtTime(2250, now + 0.08);
+        osc.frequency.linearRampToValueAtTime(1850, now + 0.16);
+
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(2100, now);
+        filter.Q.setValueAtTime(3.5, now);
+
+        tremolo.type = 'sine';
+        tremolo.frequency.setValueAtTime(34, now);
+        tremoloGain.gain.setValueAtTime(0.014, now);
+
+        gain.gain.setValueAtTime(0.016, now);
+        tremolo.connect(tremoloGain);
+        tremoloGain.connect(gain.gain);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.022, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(stdGainNode);
+
+        tremolo.start(now);
+        osc.start(now);
+        tremolo.stop(now + 0.18);
+        osc.stop(now + 0.18);
+      } else if (type === 'feather') {
+        // Fruscio lieve e discendente di piuma che scivola nell'aria
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1240, now);
+        osc.frequency.exponentialRampToValueAtTime(760, now + 0.19);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.024, now + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+
         osc.connect(gain);
         gain.connect(stdGainNode);
         osc.start(now);
-        osc.stop(now + 0.23);
-      } else {
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(980, now);
-        osc.frequency.exponentialRampToValueAtTime(1320, now + 0.09);
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(0.025, now + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.1);
-        osc.connect(gain);
-        gain.connect(stdGainNode);
-        osc.start(now);
-        osc.stop(now + 0.11);
+        osc.stop(now + 0.21);
       }
     }
 
