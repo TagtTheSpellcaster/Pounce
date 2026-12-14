@@ -179,6 +179,8 @@
       border-radius: 20px;
       padding: 1.5rem;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+      max-height: 92vh;
+      overflow-y: auto;
     }
 
     .panel-header {
@@ -258,6 +260,10 @@
       cursor: pointer;
     }
 
+    .toggle-item.full-width {
+      grid-column: 1 / -1;
+    }
+
     .toggle-item input {
       accent-color: #38bdf8;
       width: 17px;
@@ -333,7 +339,14 @@
           <label class="toggle-item"><span>Farfalle</span><input type="checkbox" data-type="butterfly" checked /></label>
           <label class="toggle-item"><span>Libellule</span><input type="checkbox" data-type="dragonfly" checked /></label>
           <label class="toggle-item"><span>Piume</span><input type="checkbox" data-type="feather" checked /></label>
+        </div>
+      </div>
+
+      <div class="section">
+        <span class="section-label">Audio</span>
+        <div class="toggles-grid">
           <label class="toggle-item"><span>Effetti sonori</span><input type="checkbox" id="sound-toggle" checked /></label>
+          <label class="toggle-item"><span>Richiami naturali</span><input type="checkbox" id="ambient-mp3-toggle" checked /></label>
         </div>
       </div>
 
@@ -379,6 +392,7 @@
     const settingsModal = document.getElementById('settings-modal');
     const catchCountEl = document.getElementById('catch-count');
     const soundToggle = document.getElementById('sound-toggle');
+    const ambientMp3Toggle = document.getElementById('ambient-mp3-toggle');
 
     let width = window.innerWidth;
     let height = window.innerHeight;
@@ -410,9 +424,101 @@
       }
     });
 
-    // Audio procedurale dolce con Web Audio API
+    // Sistema Audio: Web Audio API + Richiami MP3 normalizzati
     let audioCtx = null;
     let soundEnabled = true;
+    let ambientMp3Enabled = true;
+
+    // Livello target RMS per i richiami MP3: inferiore al picco/energia dell'esplosione (0.055)
+    const TARGET_AMBIENT_RMS = 0.022;
+
+    const AMBIENT_TRACKS = [
+      { key: 'bird_chirp', url: './sounds/bird_chirp.mp3', weight: 0.30, buffer: null, gain: 0.25 },
+      { key: 'butterfly_wings', url: './sounds/butterfly_wings.mp3', weight: 0.30, buffer: null, gain: 0.25 },
+      { key: 'mouse_squeak', url: './sounds/mouse_squeak.mp3', weight: 0.30, buffer: null, gain: 0.25 },
+      { key: 'cat_meow', url: './sounds/cat_meow.mp3', weight: 0.10, buffer: null, gain: 0.25 }
+    ];
+
+    let mp3Loaded = false;
+    let nextMp3Delay = 5 + Math.random() * 5; // primo intervallo tra 5 e 10 secondi
+
+    function computeAudioBufferRms(audioBuffer) {
+      const numChannels = audioBuffer.numberOfChannels;
+      const length = audioBuffer.length;
+      if (length === 0) return 0.1;
+      let sumSquares = 0;
+      let activeSamples = 0;
+
+      for (let ch = 0; ch < numChannels; ch++) {
+        const data = audioBuffer.getChannelData(ch);
+        for (let i = 0; i < length; i++) {
+          const s = data[i];
+          // Considera i campioni sopra la soglia di silenzio (-50 dB ~ 0.003) per misurare l'intensità effettiva del suono
+          if (Math.abs(s) > 0.003) {
+            sumSquares += s * s;
+            activeSamples++;
+          }
+        }
+      }
+
+      if (activeSamples === 0) return 0.1;
+      return Math.sqrt(sumSquares / activeSamples);
+    }
+
+    async function loadAndNormalizeMp3Tracks() {
+      if (!audioCtx || mp3Loaded) return;
+      mp3Loaded = true;
+
+      await Promise.all(
+        AMBIENT_TRACKS.map(async (track) => {
+          try {
+            const response = await fetch(track.url);
+            if (!response.ok) return;
+            const arrayBuffer = await response.arrayBuffer();
+            const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+            const rms = computeAudioBufferRms(audioBuffer);
+            // Normalizza il guadagno per ottenere la stessa intensità percepita su tutti i file,
+            // mantenendola leggermente inferiore all'esplosione (0.055)
+            const computedGain = TARGET_AMBIENT_RMS / Math.max(rms, 0.005);
+            track.buffer = audioBuffer;
+            track.gain = Math.min(Math.max(computedGain, 0.02), 1.5);
+          } catch (_) {
+            // Ignora silenziosamente se un file manca o non è decodificabile
+          }
+        })
+      );
+    }
+
+    function pickWeightedTrack() {
+      const available = AMBIENT_TRACKS.filter((t) => t.buffer !== null);
+      if (available.length === 0) return null;
+
+      const totalWeight = available.reduce((acc, t) => acc + t.weight, 0);
+      let r = Math.random() * totalWeight;
+      for (const track of available) {
+        if (r < track.weight) return track;
+        r -= track.weight;
+      }
+      return available[available.length - 1];
+    }
+
+    function playRandomAmbientMp3() {
+      if (!soundEnabled || !ambientMp3Enabled || !audioCtx) return;
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      const track = pickWeightedTrack();
+      if (!track || !track.buffer) return;
+
+      const source = audioCtx.createBufferSource();
+      const gainNode = audioCtx.createGain();
+      source.buffer = track.buffer;
+      gainNode.gain.setValueAtTime(track.gain, audioCtx.currentTime);
+
+      source.connect(gainNode);
+      gainNode.connect(audioCtx.destination);
+      source.start(0);
+    }
 
     function initAudio() {
       if (!audioCtx) {
@@ -422,6 +528,7 @@
       if (audioCtx.state === 'suspended') {
         audioCtx.resume();
       }
+      loadAndNormalizeMp3Tracks();
     }
 
     function playAmbientCall(type) {
@@ -808,6 +915,10 @@
       soundEnabled = soundToggle.checked;
     });
 
+    ambientMp3Toggle.addEventListener('change', () => {
+      ambientMp3Enabled = ambientMp3Toggle.checked;
+    });
+
     document.getElementById('fullscreen-btn').addEventListener('click', () => {
       if (!document.fullscreenElement) {
         document.documentElement.requestFullscreen().catch(() => {});
@@ -830,6 +941,7 @@
       requestWakeLock();
       startOverlay.classList.add('hidden');
       gameRunning = true;
+      nextMp3Delay = 5 + Math.random() * 5;
       if (preys.length === 0) spawnPrey();
     });
 
@@ -853,6 +965,15 @@
       }
 
       if (gameRunning && !settingsModal.classList.contains('open')) {
+        // Timer richiami MP3 casuali ogni 5-10 secondi
+        if (soundEnabled && ambientMp3Enabled) {
+          nextMp3Delay -= dt;
+          if (nextMp3Delay <= 0) {
+            playRandomAmbientMp3();
+            nextMp3Delay = 5 + Math.random() * 5;
+          }
+        }
+
         if (preys.length < maxPreys) {
           spawnCooldown -= dt;
           if (spawnCooldown <= 0) {
