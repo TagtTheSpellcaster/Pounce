@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="background-color" content="#000000" />
+  <meta name="description" content="Pounce! - Gioco interattivo per gattini con luci magiche, creature e audio procedurale." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Pounce!" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" sizes="512x512" href="./icon-512.png" />
+  <title>Pounce!</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #000000;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #f8fafc;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      background-color: #000000;
+    }
+
+    #start-overlay {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at center, rgba(16, 28, 44, 0.92) 0%, #000000 78%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 2rem;
+      z-index: 30;
+      transition: opacity 0.45s ease;
+    }
+
+    #start-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #start-overlay h1 {
+      font-size: clamp(2.6rem, 6vw, 4.4rem);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: #fde68a;
+      text-shadow: 0 0 28px rgba(253, 230, 138, 0.45), 0 0 60px rgba(56, 189, 248, 0.25);
+      margin-bottom: 0.85rem;
+    }
+
+    #start-overlay p {
+      max-width: 480px;
+      font-size: 1.05rem;
+      line-height: 1.55;
+      color: #cbd5e1;
+      margin-bottom: 2.1rem;
+    }
+
+    #start-btn {
+      background: linear-gradient(135deg, #38bdf8 0%, #fbbf24 100%);
+      color: #050811;
+      border: none;
+      border-radius: 999px;
+      padding: 1.05rem 2.7rem;
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      box-shadow: 0 0 30px rgba(56, 189, 248, 0.45);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    #start-btn:active {
+      transform: scale(0.96);
+    }
+
+    #install-btn {
+      margin-top: 1rem;
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
+      padding: 0.65rem 1.6rem;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: none;
+    }
+
+    #install-btn.visible {
+      display: inline-block;
+    }
+
+    #lock-btn {
+      position: fixed;
+      top: max(14px, env(safe-area-inset-top));
+      right: max(14px, env(safe-area-inset-right));
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+      cursor: pointer;
+      opacity: 0.42;
+      transition: opacity 0.25s ease;
+    }
+
+    #lock-btn.holding {
+      opacity: 0.95;
+    }
+
+    #lock-progress {
+      position: absolute;
+      inset: -3px;
+      width: 52px;
+      height: 52px;
+      transform: rotate(-90deg);
+      pointer-events: none;
+    }
+
+    #lock-progress circle {
+      fill: none;
+      stroke: #fbbf24;
+      stroke-width: 3;
+      stroke-dasharray: 144.5;
+      stroke-dashoffset: 144.5;
+      stroke-linecap: round;
+    }
+
+    #settings-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.84);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1.25rem;
+      z-index: 40;
+    }
+
+    #settings-modal.open {
+      display: flex;
+    }
+
+    .panel {
+      width: 100%;
+      max-width: 460px;
+      background: #0b1120;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 20px;
+      padding: 1.5rem;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.2rem;
+    }
+
+    .panel-header h2 {
+      font-size: 1.2rem;
+      color: #fde68a;
+    }
+
+    .score-pill {
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+      padding: 0.35rem 0.85rem;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+
+    .section {
+      margin-bottom: 1.15rem;
+    }
+
+    .section-label {
+      display: block;
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #94a3b8;
+      margin-bottom: 0.55rem;
+    }
+
+    .density-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.5rem;
+    }
+
+    .choice-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #e2e8f0;
+      padding: 0.6rem 0.4rem;
+      border-radius: 10px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .choice-btn.active {
+      background: rgba(251, 191, 36, 0.2);
+      border-color: #fbbf24;
+      color: #fde68a;
+    }
+
+    .toggles-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.5rem;
+    }
+
+    .toggle-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 0.55rem 0.75rem;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+
+    .toggle-item input {
+      accent-color: #38bdf8;
+      width: 17px;
+      height: 17px;
+    }
+
+    .panel-actions {
+      display: flex;
+      gap: 0.65rem;
+      margin-top: 1.25rem;
+    }
+
+    .action-btn {
+      flex: 1;
+      padding: 0.72rem 1rem;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.07);
+      color: #f8fafc;
+      font-weight: 600;
+      font-size: 0.92rem;
+      cursor: pointer;
+    }
+
+    .action-btn.primary {
+      background: linear-gradient(135deg, #38bdf8 0%, #fbbf24 100%);
+      color: #050811;
+      border: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="start-overlay">
+    <h1>Pounce!</h1>
+    <p>Appoggia il tablet su una superficie piana e lascia che il tuo gattino insegua luci fatate e piccole creature luminose.</p>
+    <button id="start-btn" type="button">Inizia il gioco</button>
+    <button id="install-btn" type="button">Installa app sul dispositivo</button>
+  </div>
+
+  <button id="lock-btn" type="button" aria-label="Tieni premuto 2 secondi per aprire le impostazioni">
+    <svg id="lock-progress" viewBox="0 0 52 52">
+      <circle cx="26" cy="26" r="23"></circle>
+    </svg>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+      <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+    </svg>
+  </button>
+
+  <div id="settings-modal">
+    <div class="panel">
+      <div class="panel-header">
+        <h2>Controlli Umani</h2>
+        <span class="score-pill">Catture: <span id="catch-count">0</span></span>
+      </div>
+
+      <div class="section">
+        <span class="section-label">Ritmo e numero prede</span>
+        <div class="density-group">
+          <button type="button" class="choice-btn active" data-max="1">1 Preda (Agguato)</button>
+          <button type="button" class="choice-btn" data-max="2">2 Prede (Gioco)</button>
+          <button type="button" class="choice-btn" data-max="3">3 Prede (Frenesia)</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <span class="section-label">Creature attive</span>
+        <div class="toggles-grid">
+          <label class="toggle-item"><span>Luci fatate</span><input type="checkbox" data-type="wisp" checked /></label>
+          <label class="toggle-item"><span>Topini</span><input type="checkbox" data-type="mouse" checked /></label>
+          <label class="toggle-item"><span>Farfalle</span><input type="checkbox" data-type="butterfly" checked /></label>
+          <label class="toggle-item"><span>Libellule</span><input type="checkbox" data-type="dragonfly" checked /></label>
+          <label class="toggle-item"><span>Piume</span><input type="checkbox" data-type="feather" checked /></label>
+          <label class="toggle-item"><span>Effetti sonori</span><input type="checkbox" id="sound-toggle" checked /></label>
+        </div>
+      </div>
+
+      <div class="panel-actions">
+        <button type="button" class="action-btn" id="fullscreen-btn">Schermo intero</button>
+        <button type="button" class="action-btn" id="reset-score-btn">Azzera</button>
+        <button type="button" class="action-btn primary" id="close-settings-btn">Riprendi</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Registrazione Service Worker PWA
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    // Gestione prompt installazione PWA
+    let deferredInstallPrompt = null;
+    const installBtn = document.getElementById('install-btn');
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      installBtn.classList.add('visible');
+    });
+
+    installBtn.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      installBtn.classList.remove('visible');
+    });
+
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+    const startOverlay = document.getElementById('start-overlay');
+    const startBtn = document.getElementById('start-btn');
+    const lockBtn = document.getElementById('lock-btn');
+    const lockCircle = document.querySelector('#lock-progress circle');
+    const settingsModal = document.getElementById('settings-modal');
+    const catchCountEl = document.getElementById('catch-count');
+    const soundToggle = document.getElementById('sound-toggle');
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    function resizeCanvas() {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // Wake Lock per evitare che lo schermo si spenga
+    let wakeLock = null;
+    async function requestWakeLock() {
+      try {
+        if ('wakeLock' in navigator) {
+          wakeLock = await navigator.wakeLock.request('screen');
+        }
+      } catch (_) {}
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && gameRunning) {
+        requestWakeLock();
+      }
+    });
+
+    // Audio procedurale dolce con Web Audio API
+    let audioCtx = null;
+    let soundEnabled = true;
+
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContext();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    function playAmbientCall(type) {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      if (type === 'mouse') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(2200, now);
+        osc.frequency.exponentialRampToValueAtTime(3400, now + 0.05);
+        osc.frequency.exponentialRampToValueAtTime(1900, now + 0.11);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.045, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.13);
+      } else if (type === 'wisp') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1480, now);
+        osc.frequency.exponentialRampToValueAtTime(1760, now + 0.18);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.03, now + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.23);
+      } else {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(980, now);
+        osc.frequency.exponentialRampToValueAtTime(1320, now + 0.09);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.025, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.1);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.11);
+      }
+    }
+
+    function playCatchChime() {
+      if (!soundEnabled || !audioCtx) return;
+      const notes = [1046.5, 1318.5, 1568.0, 2093.0];
+      const now = audioCtx.currentTime;
+      notes.forEach((freq, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const t = now + i * 0.045;
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.055, t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + 0.28);
+      });
+    }
+
+    // Stato del gioco
+    let gameRunning = false;
+    let catchCount = 0;
+    let maxPreys = 1;
+    let enabledTypes = new Set(['wisp', 'mouse', 'butterfly', 'dragonfly', 'feather']);
+    let preys = [];
+    let particles = [];
+    let ambientSparkles = [];
+    let spawnCooldown = 0.4;
+
+    const FELINE_COLORS = [
+      { core: '#ffffff', glow: '#38bdf8' },
+      { core: '#fef08a', glow: '#f59e0b' },
+      { core: '#e0f2fe', glow: '#0ea5e9' },
+      { core: '#fde68a', glow: '#38bdf8' }
+    ];
+
+    for (let i = 0; i < 24; i++) {
+      ambientSparkles.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        r: Math.random() * 1.5 + 0.4,
+        phase: Math.random() * Math.PI * 2,
+        speed: Math.random() * 1.5 + 0.6
+      });
+    }
+
+    function pickRandomSpawnPosition() {
+      const margin = 75;
+      let x = margin + Math.random() * Math.max(60, width - margin * 2);
+      let y = margin + Math.random() * Math.max(60, height - margin * 2);
+      // Evita l'angolo superiore destro del lucchetto
+      if (x > width - 110 && y < 110) {
+        y += 115;
+      }
+      return { x, y };
+    }
+
+    function spawnPrey() {
+      const types = Array.from(enabledTypes);
+      if (types.length === 0) return;
+      const type = types[Math.floor(Math.random() * types.length)];
+      const palette = FELINE_COLORS[Math.floor(Math.random() * FELINE_COLORS.length)];
+      const pos = pickRandomSpawnPosition();
+      const angle = Math.random() * Math.PI * 2;
+      const baseSpeed = type === 'feather' ? 58 : type === 'mouse' ? 145 : 115;
+
+      preys.push({
+        type,
+        palette,
+        x: pos.x,
+        y: pos.y,
+        vx: Math.cos(angle) * baseSpeed,
+        vy: Math.sin(angle) * baseSpeed,
+        angle,
+        baseSpeed,
+        radius: type === 'mouse' ? 32 : 34,
+        age: 0,
+        spawnAlpha: 0,
+        pauseTimer: 0,
+        nextPauseIn: 1.5 + Math.random() * 2.5,
+        wobblePhase: Math.random() * Math.PI * 2,
+        soundTimer: 0.6 + Math.random() * 1.8
+      });
+
+      // Piccolo lampo di polline alla comparsa
+      for (let i = 0; i < 12; i++) {
+        const a = (Math.PI * 2 * i) / 12;
+        const spd = 25 + Math.random() * 45;
+        particles.push({
+          x: pos.x,
+          y: pos.y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          life: 1,
+          decay: 1.8,
+          size: 2.2,
+          color: palette.glow
+        });
+      }
+    }
+
+    function burstPrey(prey) {
+      playCatchChime();
+      catchCount++;
+      catchCountEl.textContent = catchCount;
+
+      for (let i = 0; i < 36; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 40 + Math.random() * 210;
+        particles.push({
+          x: prey.x,
+          y: prey.y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          life: 1,
+          decay: 0.9 + Math.random() * 0.9,
+          size: 2.5 + Math.random() * 4.5,
+          color: i % 2 === 0 ? prey.palette.glow : prey.palette.core
+        });
+      }
+    }
+
+    function updatePrey(prey, dt) {
+      prey.age += dt;
+      prey.spawnAlpha = Math.min(1, prey.age / 0.35);
+      prey.wobblePhase += dt * (prey.type === 'butterfly' ? 9 : prey.type === 'dragonfly' ? 16 : 4.5);
+
+      prey.soundTimer -= dt;
+      if (prey.soundTimer <= 0) {
+        playAmbientCall(prey.type);
+        prey.soundTimer = 1.8 + Math.random() * 2.6;
+      }
+
+      if (prey.pauseTimer > 0) {
+        prey.pauseTimer -= dt;
+        return;
+      }
+
+      prey.nextPauseIn -= dt;
+      if (prey.nextPauseIn <= 0 && prey.type !== 'feather') {
+        prey.pauseTimer = 0.35 + Math.random() * 0.65;
+        prey.nextPauseIn = 1.8 + Math.random() * 2.8;
+        const turn = (Math.random() - 0.5) * 2.2;
+        prey.angle += turn;
+        return;
+      }
+
+      const steer = Math.sin(prey.age * 2.3 + prey.wobblePhase * 0.25) * 1.9;
+      prey.angle += steer * dt;
+
+      const speedMult = prey.type === 'dragonfly'
+        ? 0.7 + 0.65 * Math.abs(Math.sin(prey.age * 3.2))
+        : 1;
+
+      prey.vx = Math.cos(prey.angle) * prey.baseSpeed * speedMult;
+      prey.vy = Math.sin(prey.angle) * prey.baseSpeed * speedMult;
+
+      if (prey.type === 'feather') {
+        prey.vx += Math.sin(prey.age * 2.4) * 35;
+        prey.vy = Math.abs(prey.vy) * 0.45 + 22;
+      }
+
+      prey.x += prey.vx * dt;
+      prey.y += prey.vy * dt;
+
+      const pad = 42;
+      if (prey.x < pad) { prey.x = pad; prey.angle = Math.atan2(prey.vy, Math.abs(prey.vx)); }
+      if (prey.x > width - pad) { prey.x = width - pad; prey.angle = Math.atan2(prey.vy, -Math.abs(prey.vx)); }
+      if (prey.y < pad) { prey.y = pad; prey.angle = Math.atan2(Math.abs(prey.vy), prey.vx); }
+      if (prey.y > height - pad) {
+        if (prey.type === 'feather') {
+          prey.y = pad;
+          prey.x = pickRandomSpawnPosition().x;
+        } else {
+          prey.y = height - pad;
+          prey.angle = Math.atan2(-Math.abs(prey.vy), prey.vx);
+        }
+      }
+    }
+
+    function drawPrey(prey) {
+      ctx.save();
+      ctx.globalAlpha = prey.spawnAlpha;
+      ctx.translate(prey.x, prey.y);
+
+      const pulse = 0.85 + 0.2 * Math.sin(prey.age * 6);
+      const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, 44 * pulse);
+      grad.addColorStop(0, prey.palette.core);
+      grad.addColorStop(0.35, prey.palette.glow);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, 44 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.rotate(prey.angle);
+      ctx.fillStyle = prey.palette.core;
+      ctx.strokeStyle = prey.palette.glow;
+      ctx.lineWidth = 2;
+
+      if (prey.type === 'wisp') {
+        ctx.rotate(prey.age * 1.4);
+        ctx.beginPath();
+        for (let i = 0; i < 4; i++) {
+          const a = (i * Math.PI) / 2;
+          ctx.moveTo(Math.cos(a) * -26 * pulse, Math.sin(a) * -26 * pulse);
+          ctx.lineTo(Math.cos(a) * 26 * pulse, Math.sin(a) * 26 * pulse);
+        }
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, 7 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (prey.type === 'mouse') {
+        ctx.beginPath();
+        ctx.ellipse(2, 0, 15, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(10, -7, 4.5, 0, Math.PI * 2);
+        ctx.arc(10, 7, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-13, 0);
+        const tailWave = Math.sin(prey.age * 11) * 7;
+        ctx.quadraticCurveTo(-24, tailWave, -34, -tailWave * 0.6);
+        ctx.stroke();
+      } else if (prey.type === 'butterfly') {
+        const flap = Math.abs(Math.cos(prey.wobblePhase));
+        ctx.beginPath();
+        ctx.ellipse(-2, -11 * flap - 3, 12, 9 * flap + 2, -0.3, 0, Math.PI * 2);
+        ctx.ellipse(-2, 11 * flap + 3, 12, 9 * flap + 2, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (prey.type === 'dragonfly') {
+        const wing = Math.sin(prey.wobblePhase) * 0.25;
+        ctx.beginPath();
+        ctx.moveTo(-18, 0);
+        ctx.lineTo(14, 0);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(3, -13, 4, 13, wing, 0, Math.PI * 2);
+        ctx.ellipse(3, 13, 4, 13, -wing, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (prey.type === 'feather') {
+        ctx.rotate(Math.sin(prey.age * 3) * 0.4);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 18, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-22, 0);
+        ctx.lineTo(20, 0);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    // Interazione Multi-Touch e Puntatore
+    function handleCatchAt(x, y) {
+      if (!gameRunning || settingsModal.classList.contains('open')) return;
+      for (let i = preys.length - 1; i >= 0; i--) {
+        const p = preys[i];
+        const dist = Math.hypot(x - p.x, y - p.y);
+        if (dist <= p.radius + 26) {
+          burstPrey(p);
+          preys.splice(i, 1);
+          spawnCooldown = 0.75 + Math.random() * 1.15;
+        }
+      }
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      handleCatchAt(e.clientX, e.clientY);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (e.buttons > 0 || e.pointerType === 'touch') {
+        handleCatchAt(e.clientX, e.clientY);
+      }
+    });
+
+    // Lucchetto a prova di zampa (2 secondi)
+    let holdTimer = null;
+    let holdStart = 0;
+    let holdRaf = null;
+    const HOLD_DURATION = 2000;
+
+    function updateHoldRing() {
+      const elapsed = performance.now() - holdStart;
+      const pct = Math.min(1, elapsed / HOLD_DURATION);
+      lockCircle.style.strokeDashoffset = 144.5 * (1 - pct);
+      if (pct < 1) {
+        holdRaf = requestAnimationFrame(updateHoldRing);
+      }
+    }
+
+    function startHold(e) {
+      e.stopPropagation();
+      lockBtn.classList.add('holding');
+      holdStart = performance.now();
+      updateHoldRing();
+      holdTimer = setTimeout(() => {
+        cancelHold();
+        settingsModal.classList.add('open');
+      }, HOLD_DURATION);
+    }
+
+    function cancelHold() {
+      lockBtn.classList.remove('holding');
+      clearTimeout(holdTimer);
+      cancelAnimationFrame(holdRaf);
+      lockCircle.style.strokeDashoffset = 144.5;
+    }
+
+    lockBtn.addEventListener('pointerdown', startHold);
+    lockBtn.addEventListener('pointerup', cancelHold);
+    lockBtn.addEventListener('pointerleave', cancelHold);
+    lockBtn.addEventListener('pointercancel', cancelHold);
+
+    // Controlli pannello impostazioni
+    document.querySelectorAll('.choice-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.choice-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        maxPreys = Number(btn.dataset.max);
+        while (preys.length > maxPreys) preys.pop();
+      });
+    });
+
+    document.querySelectorAll('.toggle-item input[data-type]').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        if (cb.checked) {
+          enabledTypes.add(cb.dataset.type);
+        } else {
+          enabledTypes.delete(cb.dataset.type);
+        }
+      });
+    });
+
+    soundToggle.addEventListener('change', () => {
+      soundEnabled = soundToggle.checked;
+    });
+
+    document.getElementById('fullscreen-btn').addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    });
+
+    document.getElementById('reset-score-btn').addEventListener('click', () => {
+      catchCount = 0;
+      catchCountEl.textContent = '0';
+    });
+
+    document.getElementById('close-settings-btn').addEventListener('click', () => {
+      settingsModal.classList.remove('open');
+    });
+
+    startBtn.addEventListener('click', () => {
+      initAudio();
+      requestWakeLock();
+      startOverlay.classList.add('hidden');
+      gameRunning = true;
+      if (preys.length === 0) spawnPrey();
+    });
+
+    // Loop principale
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, width, height);
+
+      // Polvere stellare di fondo molto tenue
+      for (const s of ambientSparkles) {
+        s.phase += s.speed * dt;
+        const alpha = 0.08 + 0.14 * Math.sin(s.phase);
+        ctx.fillStyle = `rgba(186, 230, 253, ${Math.max(0, alpha)})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (gameRunning && !settingsModal.classList.contains('open')) {
+        if (preys.length < maxPreys) {
+          spawnCooldown -= dt;
+          if (spawnCooldown <= 0) {
+            spawnPrey();
+            spawnCooldown = 0.8 + Math.random() * 1.2;
+          }
+        }
+
+        for (const p of preys) {
+          updatePrey(p, dt);
+        }
+      }
+
+      for (const p of preys) {
+        drawPrey(p);
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vx *= 0.95;
+        pt.vy *= 0.95;
+        pt.life -= pt.decay * dt;
+        if (pt.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = pt.life;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size * pt.life, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      requestAnimationFrame(loop);
+    }
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
