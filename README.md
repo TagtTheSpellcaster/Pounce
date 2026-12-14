@@ -2,8 +2,8 @@
 
 ![Version](https://img.shields.io/badge/version-1.0-38bdf8?style=flat-square)
 ![License](https://img.shields.io/badge/license-GPL--3.0-fbbf24?style=flat-square)
-![PWA](https://img.shields.io/badge/PWA-ready-0ea5e9?style=flat-square)
-![Status](https://img.shields.io/badge/status-active-22c55e?style=flat-square)
+![PWA](https://img.shields.io/badge/PWA-ready-22c55e?style=flat-square)
+![Offline](https://img.shields.io/badge/offline-supported-0ea5e9?style=flat-square)
 
 Un gioco interattivo progettato specificamente per l'istinto predatorio, la percezione visiva e il divertimento dei gatti. Realizzato come Progressive Web App (PWA) installabile su tablet e dispositivi touch, utilizzabile anche completamente offline.
 
@@ -23,27 +23,23 @@ Molti giochi digitali per animali risultano sovraccarichi di stimoli, frenetici 
 
 ### Le Prede Luminose
 
-Sullo schermo si materializzano diverse tipologie di bersagli in punti casuali dell'area di gioco, ognuna con un comportamento motorio dedicato (pause improvvise, scatti rapidi, traiettorie curve o fluttuanti):
+Sullo schermo si materializzano diverse tipologie di bersagli in punti casuali dell'area di gioco, ognuna con un comportamento motorio e un richiamo sonoro dedicato:
 
-* **Luci Fatate**: Sfere luminose che pulsano ed emettono raggi flare stellati.
+* **Luci Fatate**: Sfere luminose che pulsano, emettono raggi flare stellati e producono un bagliore sonoro cristallino.
 
-* **Topini Luminosi**: Sagome stilizzate ad alto contrasto dotate di codina sinuosa.
+* **Topini Luminosi**: Sagome stilizzate ad alto contrasto dotate di codina sinuosa, movimento rapido e brevi squittii acuti.
 
-* **Farfalle**: Creature con battito d'ali continuo e volo irregolare.
+* **Farfalle**: Creature con battito d'ali continuo, volo irregolare e un morbido sfarfallio acustico.
 
-* **Libellule**: Elementi rapidi con ali traslucide iridescenti.
+* **Libellule**: Elementi rapidi con ali oscillanti ad alta frequenza e un ronzio sottile.
 
-* **Piume**: Oggetti leggeri che fluttuano lentamente nello spazio.
+* **Piume**: Oggetti leggeri che fluttuano lentamente nell'aria accompagnati da un lieve fruscio discendente.
 
 ### Interazione Multi-Touch e Sistema Audio
 
-* **Rilevamento Multi-Zampa**: Supporta tocchi multipli simultanei e strisciamenti sullo schermo. Al contatto, la preda si dissolve in una nube di polvere luminosa e onde concentriche.
+* **Rilevamento Multi-Zampa**: Supporta tocchi multipli simultanei e strisciamenti sullo schermo. Al contatto, la preda si dissolve in una nube di polvere luminosa.
 
-* **Sintesi Sonora Procedurale (Web Audio API)**: Il motore audio genera in tempo reale piccoli richiami ambientali e brevi arpeggi pentatonici cristallini al momento della cattura.
-
-* **Richiami Naturali Normalizzati**: Ogni 5–10 secondi casuali, l'app riproduce richiami campionati (`bird_chirp.mp3`, `butterfly_wings.mp3`, `mouse_squeak.mp3` con frequenza del 30% ciascuno e `cat_meow.mp3` al 10%). L'intensità RMS di ogni traccia viene misurata e normalizzata automaticamente al caricamento per garantire un volume uniforme e delicato.
-
-* **Controllo Volume Logaritmico**: Due regolatori logaritmici indipendenti su scala decibel permettono di calibrare con precisione sia il volume degli effetti sonori standard (cattura ed esplosione) sia quello dei suoni animali MP3.
+* **Sintesi Sonora Procedurale (Web Audio API)**: Il motore audio genera in tempo reale sia i richiami dedicati di ciascuna delle cinque prede sia brevi arpeggi pentatonici cristallini al momento della cattura, senza dipendere da file esterni.
 
 ### Controlli a Prova di Zampa e Gestione Schermo
 
@@ -53,27 +49,25 @@ Per evitare che il gatto esca accidentalmente dal gioco o apra menu indesiderati
 
 * Scegliere il ritmo di gioco tra **1 Preda (Agguato)**, **2 Prede (Gioco)** o **3 Prede (Frenesia)**.
 
-* Attivare o disattivare singolarmente le tipologie di prede.
+* Attivare o disattivare singolarmente ciascuna delle cinque tipologie di prede.
 
-* Attivare, disattivare e regolare tramite cursore logaritmico gli effetti sonori standard e i suoni animali MP3.
+* Attivare o disattivare gli **Effetti sonori**.
 
-* Mantenere lo schermo attivo durante l'intera sessione di gioco tramite la **Screen Wake Lock API** (con meccanismo automatico di continuità su browser che non la supportano), disattivabile all'occorrenza dalle opzioni.
+* Mantenere lo schermo attivo durante l'intera sessione di gioco tramite l'opzione **Mantieni schermo acceso**, basata sulla **Screen Wake Lock API** (con meccanismo automatico di continuità su browser che non la supportano).
 
-* Attivare la modalità a schermo intero.
+* Attivare o uscire dalla modalità a schermo intero.
 
 ## Installazione e Struttura dei File
 
 Per distribuire o ospitare **Pounce!** come PWA, collocare nella stessa directory i seguenti file:
 
-* `index.html`: Applicazione completa con motore grafico, audio e gestione PWA.
+* `index.html`: Applicazione completa con motore grafico, audio procedurale e gestione PWA.
 
 * `manifest.json`: Configurazione per l'installazione a schermo intero.
 
 * `sw.js`: Service Worker per il salvataggio in cache e l'utilizzo offline.
 
 * `icon-192.png` e `icon-512.png`: Icone dell'applicazione.
-
-* `sounds/`: Cartella contenente `bird_chirp.mp3`, `butterfly_wings.mp3`, `mouse_squeak.mp3` e `cat_meow.mp3`.
 
 ## Licenza
 

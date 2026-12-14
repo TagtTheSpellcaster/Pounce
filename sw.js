@@ -1,14 +1,10 @@
-const CACHE_NAME = 'pounce-pwa-v5';
+const CACHE_NAME = 'pounce-pwa-v6';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './manifest.json',
   './icon-192.png',
-  './icon-512.png',
-  './sounds/bird_chirp.mp3',
-  './sounds/butterfly_wings.mp3',
-  './sounds/mouse_squeak.mp3',
-  './sounds/cat_meow.mp3'
+  './icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {
