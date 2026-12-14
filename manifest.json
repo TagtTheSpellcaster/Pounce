@@ -1,7 +1,7 @@
 {
   "name": "Pounce!",
   "short_name": "Pounce!",
-  "description": "Gioco interattivo luminoso e magico per gattini con audio procedurale dolce e controlli a prova di zampa.",
+  "description": "Gioco interattivo luminoso e magico per gattini con luci magiche, creature e audio procedurale.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "fullscreen",

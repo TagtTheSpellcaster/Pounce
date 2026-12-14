@@ -1,9 +1,8 @@
 # Pounce!
 
-![Version](https://img.shields.io/badge/version-1.0-38bdf8?style=flat-square)
-![License](https://img.shields.io/badge/license-GPL--3.0-facc15?style=flat-square)
-![PWA](https://img.shields.io/badge/PWA-Ready-0284c7?style=flat-square)
-![Platform](https://img.shields.io/badge/platform-Web%20%7C%20Tablet-94a3b8?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.0-blue.svg)
+![License](https://img.shields.io/badge/license-GPL--3.0-green.svg)
+![Platform](https://img.shields.io/badge/platform-PWA%20%7C%20Web-orange.svg)
 
 Un gioco interattivo progettato specificamente per l'istinto predatorio, la percezione visiva e il divertimento dei gatti. Realizzato come Progressive Web App (PWA) installabile su tablet e dispositivi touch, utilizzabile anche completamente offline.
 
@@ -39,11 +38,13 @@ Sullo schermo si materializzano diverse tipologie di bersagli in punti casuali d
 
 * **Rilevamento Multi-Zampa**: Supporta tocchi multipli simultanei e strisciamenti sullo schermo. Al contatto, la preda si dissolve in una nube di polvere luminosa e onde concentriche.
 
-* **Sintesi Sonora Procedurale (Web Audio API)**: Il motore audio genera in tempo reale piccoli effetti ambientali e brevi arpeggi pentatonici cristallini al momento della cattura.
+* **Sintesi Sonora Procedurale (Web Audio API)**: Il motore audio genera in tempo reale piccoli richiami ambientali e brevi arpeggi pentatonici cristallini al momento della cattura.
 
 * **Richiami Naturali Normalizzati**: Ogni 5–10 secondi casuali, l'app riproduce richiami campionati (`bird_chirp.mp3`, `butterfly_wings.mp3`, `mouse_squeak.mp3` con frequenza del 30% ciascuno e `cat_meow.mp3` al 10%). L'intensita RMS di ogni traccia viene misurata e normalizzata automaticamente al caricamento per garantire un volume uniforme e delicato.
 
-### Controlli a Prova di Zampa
+* **Controllo Volume Logaritmico**: Due regolatori logaritmici indipendenti su scala decibel permettono di calibrare con precisione sia il volume degli effetti sonori standard (cattura ed esplosione) sia quello dei suoni animali MP3.
+
+### Controlli a Prova di Zampa e Gestione Schermo
 
 Per evitare che il gatto esca accidentalmente dal gioco o apra menu indesiderati, l'accesso alle impostazioni e protetto da un pulsante discreto nell'angolo in alto a destra che si attiva **solo mantenendo la pressione per 2 secondi consecutivi**. Dal pannello di controllo e possibile:
 
@@ -53,7 +54,9 @@ Per evitare che il gatto esca accidentalmente dal gioco o apra menu indesiderati
 
 * Attivare o disattivare singolarmente le tipologie di prede.
 
-* Attivare o disattivare gli effetti sonori sintetizzati e i richiami naturali MP3.
+* Attivare, disattivare e regolare tramite cursore logaritmico gli effetti sonori standard e i suoni animali MP3.
+
+* Mantenere lo schermo attivo durante l'intera sessione di gioco tramite la **Screen Wake Lock API** (con meccanismo automatico di continuità su browser che non la supportano), disattivabile all'occorrenza dalle opzioni.
 
 * Attivare la modalita a schermo intero.
 
@@ -62,9 +65,13 @@ Per evitare che il gatto esca accidentalmente dal gioco o apra menu indesiderati
 Per distribuire o ospitare **Pounce!** come PWA, collocare nella stessa directory i seguenti file:
 
 * `index.html`: Applicazione completa con motore grafico, audio e gestione PWA.
+
 * `manifest.json`: Configurazione per l'installazione a schermo intero.
+
 * `sw.js`: Service Worker per il salvataggio in cache e l'utilizzo offline.
+
 * `icon-192.png` e `icon-512.png`: Icone dell'applicazione.
+
 * `sounds/`: Cartella contenente `bird_chirp.mp3`, `butterfly_wings.mp3`, `mouse_squeak.mp3` e `cat_meow.mp3`.
 
 ## Licenza

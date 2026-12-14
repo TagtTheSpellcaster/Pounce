@@ -260,14 +260,41 @@
       cursor: pointer;
     }
 
-    .toggle-item.full-width {
-      grid-column: 1 / -1;
-    }
-
     .toggle-item input {
       accent-color: #38bdf8;
       width: 17px;
       height: 17px;
+    }
+
+    .slider-box {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 0.65rem 0.8rem;
+      margin-top: 0.5rem;
+    }
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.88rem;
+      color: #e2e8f0;
+      margin-bottom: 0.45rem;
+    }
+
+    .slider-val {
+      font-variant-numeric: tabular-nums;
+      color: #7dd3fc;
+      font-weight: 600;
+      font-size: 0.84rem;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: #fbbf24;
+      cursor: pointer;
+      touch-action: pan-x;
     }
 
     .panel-actions {
@@ -343,10 +370,32 @@
       </div>
 
       <div class="section">
-        <span class="section-label">Audio</span>
+        <span class="section-label">Schermo e Audio</span>
+        <div class="toggles-grid" style="margin-bottom: 0.5rem;">
+          <label class="toggle-item" style="grid-column: 1 / -1;">
+            <span>Mantieni schermo acceso</span>
+            <input type="checkbox" id="keep-awake-toggle" checked />
+          </label>
+        </div>
         <div class="toggles-grid">
-          <label class="toggle-item"><span>Effetti sonori</span><input type="checkbox" id="sound-toggle" checked /></label>
-          <label class="toggle-item"><span>Richiami naturali</span><input type="checkbox" id="ambient-mp3-toggle" checked /></label>
+          <label class="toggle-item"><span>Effetti standard</span><input type="checkbox" id="sound-toggle" checked /></label>
+          <label class="toggle-item"><span>Suoni animali</span><input type="checkbox" id="ambient-mp3-toggle" checked /></label>
+        </div>
+
+        <div class="slider-box">
+          <div class="slider-header">
+            <label for="std-vol-slider">Volume effetti standard (esplosione)</label>
+            <span class="slider-val" id="std-vol-label">100%</span>
+          </div>
+          <input type="range" id="std-vol-slider" min="0" max="1" step="0.01" value="1" />
+        </div>
+
+        <div class="slider-box">
+          <div class="slider-header">
+            <label for="animal-vol-slider">Volume suoni animali (MP3)</label>
+            <span class="slider-val" id="animal-vol-label">100%</span>
+          </div>
+          <input type="range" id="animal-vol-slider" min="0" max="1" step="0.01" value="1" />
         </div>
       </div>
 
@@ -391,8 +440,13 @@
     const lockCircle = document.querySelector('#lock-progress circle');
     const settingsModal = document.getElementById('settings-modal');
     const catchCountEl = document.getElementById('catch-count');
+    const keepAwakeToggle = document.getElementById('keep-awake-toggle');
     const soundToggle = document.getElementById('sound-toggle');
     const ambientMp3Toggle = document.getElementById('ambient-mp3-toggle');
+    const stdVolSlider = document.getElementById('std-vol-slider');
+    const animalVolSlider = document.getElementById('animal-vol-slider');
+    const stdVolLabel = document.getElementById('std-vol-label');
+    const animalVolLabel = document.getElementById('animal-vol-label');
 
     let width = window.innerWidth;
     let height = window.innerHeight;
@@ -409,38 +463,125 @@
     window.addEventListener('resize', resizeCanvas);
     resizeCanvas();
 
-    // Wake Lock per evitare che lo schermo si spenga
+    // Wake Lock API + fallback audio silenzioso opzionale per mantenere lo schermo attivo
     let wakeLock = null;
-    async function requestWakeLock() {
+    let keepAwakeEnabled = true;
+    let silentKeepAliveSource = null;
+
+    function startSilentKeepAlive() {
+      if (!audioCtx || silentKeepAliveSource) return;
       try {
-        if ('wakeLock' in navigator) {
-          wakeLock = await navigator.wakeLock.request('screen');
-        }
+        const buffer = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
+        const srcNode = audioCtx.createBufferSource();
+        srcNode.buffer = buffer;
+        srcNode.loop = true;
+        srcNode.connect(audioCtx.destination);
+        srcNode.start(0);
+        silentKeepAliveSource = srcNode;
       } catch (_) {}
     }
+
+    function stopSilentKeepAlive() {
+      if (!silentKeepAliveSource) return;
+      try {
+        silentKeepAliveSource.stop();
+        silentKeepAliveSource.disconnect();
+      } catch (_) {}
+      silentKeepAliveSource = null;
+    }
+
+    async function releaseWakeLock() {
+      stopSilentKeepAlive();
+      if (wakeLock) {
+        try {
+          await wakeLock.release();
+        } catch (_) {}
+        wakeLock = null;
+      }
+    }
+
+    async function requestWakeLock() {
+      if (!keepAwakeEnabled) {
+        await releaseWakeLock();
+        return;
+      }
+      let nativeAcquired = false;
+      try {
+        if ('wakeLock' in navigator && document.visibilityState === 'visible') {
+          if (wakeLock && !wakeLock.released) {
+            nativeAcquired = true;
+          } else {
+            wakeLock = await navigator.wakeLock.request('screen');
+            nativeAcquired = true;
+            wakeLock.addEventListener('release', () => {
+              wakeLock = null;
+              if (keepAwakeEnabled && gameRunning && document.visibilityState === 'visible') {
+                startSilentKeepAlive();
+              }
+            });
+          }
+        }
+      } catch (_) {
+        nativeAcquired = false;
+      }
+      if (!nativeAcquired) {
+        startSilentKeepAlive();
+      } else {
+        stopSilentKeepAlive();
+      }
+    }
+
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && gameRunning) {
+      if (document.visibilityState === 'visible' && gameRunning && keepAwakeEnabled) {
         requestWakeLock();
+      } else if (document.visibilityState === 'hidden') {
+        releaseWakeLock();
       }
     });
 
-    // Sistema Audio: Web Audio API + Richiami MP3 normalizzati
+    // Conversione lineare [0..1] -> guadagno logaritmico con attenuazione dolce verso lo zero
+    function sliderToLogGain(pos) {
+      if (pos <= 0.001) return 0;
+      const minDb = -48;
+      const db = minDb * (1 - pos);
+      return Math.pow(10, db / 20);
+    }
+
+    // Sistema Audio: Web Audio API + Suoni animali MP3 normalizzati
     let audioCtx = null;
+    let stdGainNode = null;
+    let animalGainNode = null;
+
     let soundEnabled = true;
     let ambientMp3Enabled = true;
+    let stdVolumePos = 1.0;
+    let animalVolumePos = 1.0;
 
-    // Livello target RMS per i richiami MP3: inferiore al picco/energia dell'esplosione (0.055)
+    // Livello target RMS per i suoni animali MP3: inferiore al picco/energia dell'esplosione (0.055)
     const TARGET_AMBIENT_RMS = 0.022;
 
     const AMBIENT_TRACKS = [
-      { key: 'bird_chirp', url: './sounds/bird_chirp.mp3', weight: 0.30, buffer: null, gain: 0.25 },
-      { key: 'butterfly_wings', url: './sounds/butterfly_wings.mp3', weight: 0.30, buffer: null, gain: 0.25 },
-      { key: 'mouse_squeak', url: './sounds/mouse_squeak.mp3', weight: 0.30, buffer: null, gain: 0.25 },
-      { key: 'cat_meow', url: './sounds/cat_meow.mp3', weight: 0.10, buffer: null, gain: 0.25 }
+      { key: 'bird_chirp', url: './sounds/bird_chirp.mp3', weight: 0.30, buffer: null, normGain: 0.25 },
+      { key: 'butterfly_wings', url: './sounds/butterfly_wings.mp3', weight: 0.30, buffer: null, normGain: 0.25 },
+      { key: 'mouse_squeak', url: './sounds/mouse_squeak.mp3', weight: 0.30, buffer: null, normGain: 0.25 },
+      { key: 'cat_meow', url: './sounds/cat_meow.mp3', weight: 0.10, buffer: null, normGain: 0.25 }
     ];
 
     let mp3Loaded = false;
-    let nextMp3Delay = 5 + Math.random() * 5; // primo intervallo tra 5 e 10 secondi
+    let nextMp3Delay = 5 + Math.random() * 5;
+
+    function applyVolumeBusGains() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      if (stdGainNode) {
+        const targetStd = soundEnabled ? sliderToLogGain(stdVolumePos) : 0;
+        stdGainNode.gain.setTargetAtTime(targetStd, now, 0.015);
+      }
+      if (animalGainNode) {
+        const targetAnimal = (soundEnabled && ambientMp3Enabled) ? sliderToLogGain(animalVolumePos) : 0;
+        animalGainNode.gain.setTargetAtTime(targetAnimal, now, 0.015);
+      }
+    }
 
     function computeAudioBufferRms(audioBuffer) {
       const numChannels = audioBuffer.numberOfChannels;
@@ -453,7 +594,6 @@
         const data = audioBuffer.getChannelData(ch);
         for (let i = 0; i < length; i++) {
           const s = data[i];
-          // Considera i campioni sopra la soglia di silenzio (-50 dB ~ 0.003) per misurare l'intensità effettiva del suono
           if (Math.abs(s) > 0.003) {
             sumSquares += s * s;
             activeSamples++;
@@ -477,14 +617,10 @@
             const arrayBuffer = await response.arrayBuffer();
             const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
             const rms = computeAudioBufferRms(audioBuffer);
-            // Normalizza il guadagno per ottenere la stessa intensità percepita su tutti i file,
-            // mantenendola leggermente inferiore all'esplosione (0.055)
             const computedGain = TARGET_AMBIENT_RMS / Math.max(rms, 0.005);
             track.buffer = audioBuffer;
-            track.gain = Math.min(Math.max(computedGain, 0.02), 1.5);
-          } catch (_) {
-            // Ignora silenziosamente se un file manca o non è decodificabile
-          }
+            track.normGain = Math.min(Math.max(computedGain, 0.02), 1.5);
+          } catch (_) {}
         })
       );
     }
@@ -503,7 +639,7 @@
     }
 
     function playRandomAmbientMp3() {
-      if (!soundEnabled || !ambientMp3Enabled || !audioCtx) return;
+      if (!soundEnabled || !ambientMp3Enabled || !audioCtx || !animalGainNode) return;
       if (audioCtx.state === 'suspended') {
         audioCtx.resume();
       }
@@ -511,12 +647,12 @@
       if (!track || !track.buffer) return;
 
       const source = audioCtx.createBufferSource();
-      const gainNode = audioCtx.createGain();
+      const trackNormGain = audioCtx.createGain();
       source.buffer = track.buffer;
-      gainNode.gain.setValueAtTime(track.gain, audioCtx.currentTime);
+      trackNormGain.gain.setValueAtTime(track.normGain, audioCtx.currentTime);
 
-      source.connect(gainNode);
-      gainNode.connect(audioCtx.destination);
+      source.connect(trackNormGain);
+      trackNormGain.connect(animalGainNode);
       source.start(0);
     }
 
@@ -524,6 +660,11 @@
       if (!audioCtx) {
         const AudioContext = window.AudioContext || window.webkitAudioContext;
         audioCtx = new AudioContext();
+        stdGainNode = audioCtx.createGain();
+        animalGainNode = audioCtx.createGain();
+        stdGainNode.connect(audioCtx.destination);
+        animalGainNode.connect(audioCtx.destination);
+        applyVolumeBusGains();
       }
       if (audioCtx.state === 'suspended') {
         audioCtx.resume();
@@ -532,7 +673,7 @@
     }
 
     function playAmbientCall(type) {
-      if (!soundEnabled || !audioCtx) return;
+      if (!soundEnabled || !audioCtx || !stdGainNode) return;
       const now = audioCtx.currentTime;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
@@ -546,7 +687,7 @@
         gain.gain.linearRampToValueAtTime(0.045, now + 0.02);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
         osc.connect(gain);
-        gain.connect(audioCtx.destination);
+        gain.connect(stdGainNode);
         osc.start(now);
         osc.stop(now + 0.13);
       } else if (type === 'wisp') {
@@ -557,7 +698,7 @@
         gain.gain.linearRampToValueAtTime(0.03, now + 0.04);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
         osc.connect(gain);
-        gain.connect(audioCtx.destination);
+        gain.connect(stdGainNode);
         osc.start(now);
         osc.stop(now + 0.23);
       } else {
@@ -568,14 +709,14 @@
         gain.gain.linearRampToValueAtTime(0.025, now + 0.02);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.1);
         osc.connect(gain);
-        gain.connect(audioCtx.destination);
+        gain.connect(stdGainNode);
         osc.start(now);
         osc.stop(now + 0.11);
       }
     }
 
     function playCatchChime() {
-      if (!soundEnabled || !audioCtx) return;
+      if (!soundEnabled || !audioCtx || !stdGainNode) return;
       const notes = [1046.5, 1318.5, 1568.0, 2093.0];
       const now = audioCtx.currentTime;
       notes.forEach((freq, i) => {
@@ -588,7 +729,7 @@
         gain.gain.linearRampToValueAtTime(0.055, t + 0.015);
         gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
         osc.connect(gain);
-        gain.connect(audioCtx.destination);
+        gain.connect(stdGainNode);
         osc.start(t);
         osc.stop(t + 0.28);
       });
@@ -625,7 +766,6 @@
       const margin = 75;
       let x = margin + Math.random() * Math.max(60, width - margin * 2);
       let y = margin + Math.random() * Math.max(60, height - margin * 2);
-      // Evita l'angolo superiore destro del lucchetto
       if (x > width - 110 && y < 110) {
         y += 115;
       }
@@ -659,7 +799,6 @@
         soundTimer: 0.6 + Math.random() * 1.8
       });
 
-      // Piccolo lampo di polline alla comparsa
       for (let i = 0; i < 12; i++) {
         const a = (Math.PI * 2 * i) / 12;
         const spd = 25 + Math.random() * 45;
@@ -911,12 +1050,37 @@
       });
     });
 
+    keepAwakeToggle.addEventListener('change', () => {
+      keepAwakeEnabled = keepAwakeToggle.checked;
+      if (keepAwakeEnabled && gameRunning) {
+        requestWakeLock();
+      } else {
+        releaseWakeLock();
+      }
+    });
+
     soundToggle.addEventListener('change', () => {
       soundEnabled = soundToggle.checked;
+      applyVolumeBusGains();
     });
 
     ambientMp3Toggle.addEventListener('change', () => {
       ambientMp3Enabled = ambientMp3Toggle.checked;
+      applyVolumeBusGains();
+    });
+
+    stdVolSlider.addEventListener('input', () => {
+      stdVolumePos = Number(stdVolSlider.value);
+      const pct = Math.round(stdVolumePos * 100);
+      stdVolLabel.textContent = pct + '%';
+      applyVolumeBusGains();
+    });
+
+    animalVolSlider.addEventListener('input', () => {
+      animalVolumePos = Number(animalVolSlider.value);
+      const pct = Math.round(animalVolumePos * 100);
+      animalVolLabel.textContent = pct + '%';
+      applyVolumeBusGains();
     });
 
     document.getElementById('fullscreen-btn').addEventListener('click', () => {
@@ -954,7 +1118,6 @@
       ctx.fillStyle = '#000000';
       ctx.fillRect(0, 0, width, height);
 
-      // Polvere stellare di fondo molto tenue
       for (const s of ambientSparkles) {
         s.phase += s.speed * dt;
         const alpha = 0.08 + 0.14 * Math.sin(s.phase);
@@ -965,7 +1128,6 @@
       }
 
       if (gameRunning && !settingsModal.classList.contains('open')) {
-        // Timer richiami MP3 casuali ogni 5-10 secondi
         if (soundEnabled && ambientMp3Enabled) {
           nextMp3Delay -= dt;
           if (nextMp3Delay <= 0) {
