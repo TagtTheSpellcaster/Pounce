@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pounce-pwa-v7';
+const CACHE_NAME = 'pounce-pwa-v8';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
